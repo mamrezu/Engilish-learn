@@ -23,7 +23,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Today
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -56,7 +58,10 @@ fun HomeScreen(
     topics: List<TopicWithProgress>,
     learnedWords: Int,
     totalWords: Int,
+    dailyTenLearned: Int,
+    dailyTenTotal: Int,
     onContinueLearning: () -> Unit,
+    onOpenDailyTen: () -> Unit,
     onOpenTopic: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -84,6 +89,16 @@ fun HomeScreen(
                 )
             }
 
+            if (dailyTenTotal > 0) {
+                item {
+                    DailyTenCard(
+                        learned = dailyTenLearned,
+                        total = dailyTenTotal,
+                        onClick = onOpenDailyTen
+                    )
+                }
+            }
+
             item {
                 Row(
                     modifier = Modifier
@@ -102,7 +117,7 @@ fun HomeScreen(
                         color = MaterialTheme.colorScheme.secondaryContainer
                     ) {
                         Text(
-                            text = "${topics.size.toPersianDigits()} درس",
+                            text = "${topics.size.toPersianDigits()} موضوع",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
@@ -115,6 +130,143 @@ fun HomeScreen(
                 TopicProgressCard(
                     item = topicItem,
                     onClick = { onOpenTopic(topicItem.topic.id) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DailyTenCard(
+    learned: Int,
+    total: Int,
+    onClick: () -> Unit
+) {
+    val progress = if (total == 0) 0f else learned.toFloat() / total
+    val completed = total > 0 && learned >= total
+
+    Card(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("daily_ten_card"),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (completed) {
+                MaterialTheme.colorScheme.tertiaryContainer
+            } else {
+                MaterialTheme.colorScheme.secondaryContainer
+            }
+        ),
+        border = BorderStroke(
+            1.5.dp,
+            if (completed) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 18.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(54.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            if (completed) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (completed) Icons.Rounded.CheckCircle else Icons.Rounded.Today,
+                        contentDescription = stringResource(R.string.daily_ten_title),
+                        tint = if (completed) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onSecondary,
+                        modifier = Modifier.size(30.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.daily_ten_title),
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = if (completed) {
+                            MaterialTheme.colorScheme.onTertiaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        }
+                    )
+                    Text(
+                        text = if (completed) {
+                            "آفرین! همه ۱۰ کلمه امروز مرور شد"
+                        } else {
+                            stringResource(R.string.daily_ten_subtitle)
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (completed) {
+                            MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
+                        } else {
+                            MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+                        }
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(9.dp)
+                        .clip(CircleShape),
+                    color = if (completed) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary,
+                    trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
+                    strokeCap = StrokeCap.Round
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = "${learned.toPersianDigits()} از ${total.toPersianDigits()}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (completed) {
+                        MaterialTheme.colorScheme.onTertiaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    }
+                )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Button(
+                onClick = onClick,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(58.dp)
+                    .testTag("start_daily_ten_button"),
+                shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (completed) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary,
+                    contentColor = if (completed) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onSecondary
+                )
+            ) {
+                Text(
+                    text = if (completed) "مرور دوباره ۱۰ کلمه" else stringResource(R.string.daily_ten_start),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp)
                 )
             }
         }
@@ -140,7 +292,7 @@ private fun HeroGreetingCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(152.dp)
+                    .height(148.dp)
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.img_hero_banner),
@@ -172,7 +324,7 @@ private fun HeroGreetingCard(
                         color = Color.White
                     )
                     Text(
-                        text = "هر روز چند کلمه، با تلفظ واضح و آهسته",
+                        text = "۴۰۰ کلمه پرکاربرد روزمره با تلفظ واضح و آهسته",
                         style = MaterialTheme.typography.bodyMedium,
                         color = Color(0xFFF3F8F8)
                     )

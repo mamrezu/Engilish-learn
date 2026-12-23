@@ -19,41 +19,50 @@ class PronunciationSpeaker(context: Context) {
     private val _activeUtteranceId = MutableStateFlow<String?>(null)
     val activeUtteranceId: StateFlow<String?> = _activeUtteranceId.asStateFlow()
 
+    private val _accentFallbackActive = MutableStateFlow(false)
+    val accentFallbackActive: StateFlow<Boolean> = _accentFallbackActive.asStateFlow()
+
     private var currentAccent: AccentOption = AccentOption.US
     private var tts: TextToSpeech? = null
 
     init {
-        tts = TextToSpeech(context.applicationContext) { initResult ->
-            if (initResult == TextToSpeech.SUCCESS) {
-                applyAccent(currentAccent)
-                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) {
-                        _activeUtteranceId.value = utteranceId
-                    }
-
-                    override fun onDone(utteranceId: String?) {
-                        if (_activeUtteranceId.value == utteranceId) {
-                            _activeUtteranceId.value = null
+        try {
+            tts = TextToSpeech(context.applicationContext) { initResult ->
+                if (initResult == TextToSpeech.SUCCESS) {
+                    applyAccent(currentAccent)
+                    tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                        override fun onStart(utteranceId: String?) {
+                            _activeUtteranceId.value = utteranceId
                         }
-                    }
 
-                    @Deprecated("Deprecated in Java")
-                    override fun onError(utteranceId: String?) {
-                        if (_activeUtteranceId.value == utteranceId) {
-                            _activeUtteranceId.value = null
+                        override fun onDone(utteranceId: String?) {
+                            if (_activeUtteranceId.value == utteranceId) {
+                                _activeUtteranceId.value = null
+                            }
                         }
-                    }
 
-                    override fun onError(utteranceId: String?, errorCode: Int) {
-                        if (_activeUtteranceId.value == utteranceId) {
-                            _activeUtteranceId.value = null
+                        @Deprecated("Deprecated in Java")
+                        override fun onError(utteranceId: String?) {
+                            if (_activeUtteranceId.value == utteranceId) {
+                                _activeUtteranceId.value = null
+                            }
                         }
+
+                        override fun onError(utteranceId: String?, errorCode: Int) {
+                            if (_activeUtteranceId.value == utteranceId) {
+                                _activeUtteranceId.value = null
+                            }
+                        }
+                    })
+                    if (_status.value != TtsStatus.UNAVAILABLE) {
+                        _status.value = TtsStatus.READY
                     }
-                })
-                _status.value = TtsStatus.READY
-            } else {
-                _status.value = TtsStatus.UNAVAILABLE
+                } else {
+                    _status.value = TtsStatus.UNAVAILABLE
+                }
             }
+        } catch (_: Exception) {
+            _status.value = TtsStatus.UNAVAILABLE
         }
     }
 
@@ -66,42 +75,74 @@ class PronunciationSpeaker(context: Context) {
 
     private fun applyAccent(accent: AccentOption) {
         val engine = tts ?: return
-        val desired = when (accent) {
-            AccentOption.US -> Locale.US
-            AccentOption.UK -> Locale.UK
-        }
-        val result = engine.setLanguage(desired)
-        if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+        try {
+            val desired = when (accent) {
+                AccentOption.US -> Locale.US
+                AccentOption.UK -> Locale.UK
+            }
+            val result = engine.setLanguage(desired)
+            if (result >= TextToSpeech.LANG_AVAILABLE) {
+                _accentFallbackActive.value = false
+                _status.value = TtsStatus.READY
+                return
+            }
+
+            // Try the other English accent before generic English
+            val alternate = if (accent == AccentOption.UK) Locale.US else Locale.UK
+            val altResult = engine.setLanguage(alternate)
+            if (altResult >= TextToSpeech.LANG_AVAILABLE) {
+                _accentFallbackActive.value = true
+                _status.value = TtsStatus.READY
+                return
+            }
+
             val fallback = engine.setLanguage(Locale.ENGLISH)
-            if (fallback == TextToSpeech.LANG_MISSING_DATA || fallback == TextToSpeech.LANG_NOT_SUPPORTED) {
+            if (fallback >= TextToSpeech.LANG_AVAILABLE) {
+                _accentFallbackActive.value = true
+                _status.value = TtsStatus.READY
+            } else {
+                _accentFallbackActive.value = false
                 _status.value = TtsStatus.UNAVAILABLE
             }
+        } catch (_: Exception) {
+            _status.value = TtsStatus.UNAVAILABLE
         }
     }
 
     fun speak(text: String, slow: Boolean = false, tag: String = UUID.randomUUID().toString()) {
         val engine = tts ?: return
         if (_status.value != TtsStatus.READY) return
-
-        engine.setSpeechRate(if (slow) 0.56f else 0.90f)
-        engine.setPitch(1.0f)
-        engine.stop()
-        val utteranceId = "${tag}_${System.currentTimeMillis()}"
-        _activeUtteranceId.value = utteranceId
-        val result = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
-        if (result != TextToSpeech.SUCCESS) {
+        try {
+            engine.setSpeechRate(if (slow) 0.56f else 0.90f)
+            engine.setPitch(1.0f)
+            engine.stop()
+            val utteranceId = "${tag}_${System.currentTimeMillis()}"
+            _activeUtteranceId.value = utteranceId
+            val result = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+            if (result != TextToSpeech.SUCCESS) {
+                _activeUtteranceId.value = null
+            }
+        } catch (_: Exception) {
             _activeUtteranceId.value = null
         }
     }
 
     fun stop() {
-        tts?.stop()
+        try {
+            tts?.stop()
+        } catch (_: Exception) {
+            // Safe ignore
+        }
         _activeUtteranceId.value = null
     }
 
     fun shutdown() {
-        tts?.stop()
-        tts?.shutdown()
+        try {
+            tts?.stop()
+            tts?.shutdown()
+        } catch (_: Exception) {
+            // Safe ignore
+        }
         tts = null
     }
 }

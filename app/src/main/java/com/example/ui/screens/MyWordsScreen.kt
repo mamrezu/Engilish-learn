@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -22,6 +23,8 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.model.TopicInfo
 import com.example.data.model.WordEntity
 import com.example.data.model.WordFilter
 import com.example.ui.components.WordListRow
@@ -48,10 +52,13 @@ import com.example.ui.components.toPersianDigits
 @Composable
 fun MyWordsScreen(
     words: List<WordEntity>,
+    topics: List<TopicInfo>,
     filter: WordFilter,
+    selectedTopicId: String?,
     searchQuery: String,
     activeUtteranceTag: String?,
     onFilterChange: (WordFilter) -> Unit,
+    onTopicFilterChange: (String?) -> Unit,
     onSearchChange: (String) -> Unit,
     onPlayWord: (WordEntity) -> Unit,
     onToggleFavorite: (WordEntity) -> Unit,
@@ -144,12 +151,38 @@ fun MyWordsScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Large horizontally scrollable topic filter chips
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(vertical = 2.dp)
+            ) {
+                item {
+                    TopicFilterChipItem(
+                        label = stringResource(R.string.filter_all_topics),
+                        selected = selectedTopicId == null,
+                        onClick = { onTopicFilterChange(null) },
+                        tag = "topic_filter_all"
+                    )
+                }
+                items(topics, key = { it.id }) { topic ->
+                    TopicFilterChipItem(
+                        label = topic.titleFa,
+                        selected = selectedTopicId == topic.id,
+                        onClick = { onTopicFilterChange(topic.id) },
+                        tag = "topic_filter_${topic.id}"
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
 
             if (words.isEmpty()) {
                 EmptyWordsState(
                     filter = filter,
-                    hasSearch = searchQuery.isNotBlank(),
+                    hasSearch = searchQuery.isNotBlank() || selectedTopicId != null,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
@@ -179,6 +212,45 @@ fun MyWordsScreen(
             }
         }
     }
+}
+
+@Composable
+private fun TopicFilterChipItem(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    tag: String
+) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                ),
+                maxLines = 1
+            )
+        },
+        modifier = Modifier
+            .height(48.dp)
+            .testTag(tag),
+        shape = RoundedCornerShape(14.dp),
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            containerColor = MaterialTheme.colorScheme.surface,
+            labelColor = MaterialTheme.colorScheme.onSurface
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = selected,
+            borderColor = MaterialTheme.colorScheme.outline,
+            selectedBorderColor = MaterialTheme.colorScheme.secondary,
+            selectedBorderWidth = 1.5.dp
+        )
+    )
 }
 
 @Composable

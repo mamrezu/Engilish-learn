@@ -27,9 +27,14 @@ import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Directions
+import androidx.compose.material.icons.rounded.DirectionsWalk
+import androidx.compose.material.icons.rounded.Emergency
 import androidx.compose.material.icons.rounded.FamilyRestroom
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LocalHospital
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Pin
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.SlowMotionVideo
@@ -100,11 +105,16 @@ fun String.toPersianDigits(): String {
 fun topicIcon(iconKey: String): ImageVector = when (iconKey) {
     "greetings" -> Icons.Rounded.WavingHand
     "family" -> Icons.Rounded.FamilyRestroom
+    "home" -> Icons.Rounded.Home
     "food" -> Icons.Rounded.Restaurant
     "shopping" -> Icons.Rounded.ShoppingBag
     "health" -> Icons.Rounded.LocalHospital
     "directions" -> Icons.Rounded.Directions
     "time" -> Icons.Rounded.AccessTime
+    "numbers" -> Icons.Rounded.Pin
+    "emergencies" -> Icons.Rounded.Emergency
+    "actions" -> Icons.Rounded.DirectionsWalk
+    "descriptions" -> Icons.Rounded.Palette
     else -> Icons.Rounded.WavingHand
 }
 
@@ -494,6 +504,7 @@ fun AccessibilitySettingsSheet(
     fontScale: FontScaleOption,
     accent: AccentOption,
     ttsStatus: TtsStatus,
+    accentFallbackActive: Boolean,
     onSelectFontScale: (FontScaleOption) -> Unit,
     onSelectAccent: (AccentOption) -> Unit,
     onTestAudio: () -> Unit,
@@ -614,6 +625,21 @@ fun AccessibilitySettingsSheet(
                 modifier = Modifier.fillMaxWidth(),
                 tag = "test_audio_button"
             )
+
+            if (accentFallbackActive && ttsStatus == TtsStatus.READY) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_accent_fallback),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(14.dp)
+                    )
+                }
+            }
 
             if (ttsStatus == TtsStatus.UNAVAILABLE) {
                 Spacer(modifier = Modifier.height(12.dp))

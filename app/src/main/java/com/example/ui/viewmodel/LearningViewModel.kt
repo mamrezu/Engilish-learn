@@ -22,17 +22,30 @@ import com.example.data.repository.LearningRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.Calendar
+import kotlin.random.Random
+
+const val DAILY_TEN_TOPIC_ID = "daily_ten"
+
+val DAILY_TEN_TOPIC_INFO = TopicInfo(
+    id = DAILY_TEN_TOPIC_ID,
+    titleFa = "ده کلمه امروز",
+    titleEn = "Daily 10 Words",
+    descriptionFa = "مرور آرام روزی ۱۰ کلمه",
+    iconKey = "greetings",
+    accentIndex = 1
+)
 
 data class MainUiState(
     val isLoading: Boolean = true,
     val allWords: List<WordEntity> = emptyList(),
     val topicsWithProgress: List<TopicWithProgress> = emptyList(),
+    val dailyTenWords: List<WordEntity> = emptyList(),
     val totalWords: Int = 0,
     val learnedWords: Int = 0,
     val prefs: UserPrefsState = UserPrefsState(),
@@ -40,18 +53,30 @@ data class MainUiState(
     val activeTopicId: String? = null,
     val activeWordId: Int? = null,
     val wordFilter: WordFilter = WordFilter.SAVED,
+    val selectedTopicFilter: String? = null,
     val searchQuery: String = "",
     val quizSession: QuizSessionState? = null,
     val showSettingsSheet: Boolean = false,
     val ttsStatus: TtsStatus = TtsStatus.INITIALIZING,
+    val accentFallbackActive: Boolean = false,
     val activeUtteranceTag: String? = null
 ) {
+    val dailyTenLearnedCount: Int
+        get() = dailyTenWords.count { it.isLearned }
+
     val activeTopic: TopicInfo?
-        get() = topicsWithProgress.firstOrNull { it.topic.id == activeTopicId }?.topic
+        get() = when (activeTopicId) {
+            DAILY_TEN_TOPIC_ID -> DAILY_TEN_TOPIC_INFO
+            null -> null
+            else -> topicsWithProgress.firstOrNull { it.topic.id == activeTopicId }?.topic
+        }
 
     val activeTopicWords: List<WordEntity>
-        get() = if (activeTopicId == null) emptyList()
-        else allWords.filter { it.topicId == activeTopicId }
+        get() = when (activeTopicId) {
+            DAILY_TEN_TOPIC_ID -> dailyTenWords
+            null -> emptyList()
+            else -> allWords.filter { it.topicId == activeTopicId }
+        }
 
     val activeWordIndex: Int
         get() {
@@ -66,14 +91,19 @@ data class MainUiState(
 
     val filteredMyWords: List<WordEntity>
         get() {
-            val base = when (wordFilter) {
+            val byStatus = when (wordFilter) {
                 WordFilter.SAVED -> allWords.filter { it.isFavorite }
                 WordFilter.LEARNED -> allWords.filter { it.isLearned }
                 WordFilter.ALL -> allWords
             }
+            val byTopic = if (selectedTopicFilter == null) {
+                byStatus
+            } else {
+                byStatus.filter { it.topicId == selectedTopicFilter }
+            }
             val q = searchQuery.trim()
-            if (q.isEmpty()) return base
-            return base.filter {
+            if (q.isEmpty()) return byTopic
+            return byTopic.filter {
                 it.english.contains(q, ignoreCase = true) ||
                     it.persianMeaning.contains(q) ||
                     it.persianPhonetic.contains(q)
@@ -85,35 +115,56 @@ class LearningViewModel(application: Application) : AndroidViewModel(application
 
     private val database = AppDatabase.getInstance(application)
     private val preferences = UserPreferences(application)
-    private val repository = LearningRepository(database.wordDao(), preferences)
+    private val repository = LearningRepository(application, database.wordDao(), preferences)
     private val speaker = PronunciationSpeaker(application)
 
     private val _activeTab = MutableStateFlow(AppTab.LESSONS)
     private val _activeTopicId = MutableStateFlow<String?>(null)
     private val _activeWordId = MutableStateFlow<Int?>(null)
-    private val _wordFilter = MutableStateFlow(WordFilter.SAVED)
+    private val _wordFilter = MutableStateFlow(WordFilter.ALL)
+    private val _selectedTopicFilter = MutableStateFlow<String?>(null)
     private val _searchQuery = MutableStateFlow("")
     private val _quizSession = MutableStateFlow<QuizSessionState?>(null)
     private val _showSettingsSheet = MutableStateFlow(false)
+
+    private var cachedDaySeed: Long = -1L
+    private var cachedDailyTenIds: List<Int> = emptyList()
 
     private data class NavState(
         val tab: AppTab,
         val topicId: String?,
         val wordId: Int?,
         val filter: WordFilter,
+        val topicFilter: String?,
         val query: String,
         val quiz: QuizSessionState?,
         val showSheet: Boolean
     )
+
+    private data class AudioState(
+        val status: TtsStatus,
+        val fallbackActive: Boolean,
+        val utteranceId: String?
+    )
+
+    private val audioFlow = combine(
+        speaker.status,
+        speaker.accentFallbackActive,
+        speaker.activeUtteranceId
+    ) { status, fallback, utterance ->
+        AudioState(status, fallback, utterance)
+    }
 
     private val navFlow = combine(
         _activeTab,
         _activeTopicId,
         _activeWordId,
         _wordFilter,
-        _searchQuery
-    ) { tab, topicId, wordId, filter, query ->
-        NavState(tab, topicId, wordId, filter, query, null, false)
+        _selectedTopicFilter
+    ) { tab, topicId, wordId, filter, topicFilter ->
+        NavState(tab, topicId, wordId, filter, topicFilter, "", null, false)
+    }.combine(_searchQuery) { nav, query ->
+        nav.copy(query = query)
     }.combine(_quizSession) { nav, quiz ->
         nav.copy(quiz = quiz)
     }.combine(_showSettingsSheet) { nav, showSheet ->
@@ -124,9 +175,8 @@ class LearningViewModel(application: Application) : AndroidViewModel(application
         repository.allWordsFlow,
         repository.prefsFlow,
         navFlow,
-        speaker.status,
-        speaker.activeUtteranceId
-    ) { words, prefs, nav, ttsStatus, utteranceId ->
+        audioFlow
+    ) { words, prefs, nav, audio ->
         val topicsProgress = repository.topics.map { topic ->
             val topicWords = words.filter { it.topicId == topic.id }
             TopicWithProgress(
@@ -135,11 +185,13 @@ class LearningViewModel(application: Application) : AndroidViewModel(application
                 learnedCount = topicWords.count { it.isLearned }
             )
         }
-        val tagPrefix = utteranceId?.substringBeforeLast("_")
+        val dailyTen = resolveDailyTen(words)
+        val tagPrefix = audio.utteranceId?.substringBeforeLast("_")
         MainUiState(
             isLoading = words.isEmpty(),
             allWords = words,
             topicsWithProgress = topicsProgress,
+            dailyTenWords = dailyTen,
             totalWords = words.size,
             learnedWords = words.count { it.isLearned },
             prefs = prefs,
@@ -147,10 +199,12 @@ class LearningViewModel(application: Application) : AndroidViewModel(application
             activeTopicId = nav.topicId,
             activeWordId = nav.wordId,
             wordFilter = nav.filter,
+            selectedTopicFilter = nav.topicFilter,
             searchQuery = nav.query,
             quizSession = nav.quiz,
             showSettingsSheet = nav.showSheet,
-            ttsStatus = ttsStatus,
+            ttsStatus = audio.status,
+            accentFallbackActive = audio.fallbackActive,
             activeUtteranceTag = tagPrefix
         )
     }.stateIn(
@@ -171,6 +225,26 @@ class LearningViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    private fun resolveDailyTen(words: List<WordEntity>): List<WordEntity> {
+        if (words.isEmpty()) return emptyList()
+        val cal = Calendar.getInstance()
+        val daySeed = cal.get(Calendar.YEAR) * 1000L + cal.get(Calendar.DAY_OF_YEAR)
+        if (cachedDaySeed != daySeed || cachedDailyTenIds.isEmpty()) {
+            val rng = Random(daySeed)
+            val unlearned = words.filter { !it.isLearned }.shuffled(rng)
+            val pool = if (unlearned.size >= 10) {
+                unlearned.take(10)
+            } else {
+                val remainder = words.filter { it.isLearned }.shuffled(rng).take(10 - unlearned.size)
+                unlearned + remainder
+            }
+            cachedDaySeed = daySeed
+            cachedDailyTenIds = pool.map { it.id }
+        }
+        val byId = words.associateBy { it.id }
+        return cachedDailyTenIds.mapNotNull { byId[it] }
+    }
+
     fun selectTab(tab: AppTab) {
         speaker.stop()
         _activeTab.value = tab
@@ -178,6 +252,14 @@ class LearningViewModel(application: Application) : AndroidViewModel(application
             _activeTopicId.value = null
             _activeWordId.value = null
         }
+    }
+
+    fun openDailyTen() {
+        val daily = uiState.value.dailyTenWords
+        if (daily.isEmpty()) return
+        val firstUnlearned = daily.firstOrNull { !it.isLearned } ?: daily.first()
+        _activeTopicId.value = DAILY_TEN_TOPIC_ID
+        _activeWordId.value = firstUnlearned.id
     }
 
     fun openTopic(topicId: String, initialWordId: Int? = null) {
@@ -226,8 +308,10 @@ class LearningViewModel(application: Application) : AndroidViewModel(application
             speaker.stop()
             val prev = words[currentIdx - 1]
             _activeWordId.value = prev.id
-            viewModelScope.launch {
-                repository.saveLastPosition(prev.topicId, prev.id)
+            if (_activeTopicId.value != DAILY_TEN_TOPIC_ID) {
+                viewModelScope.launch {
+                    repository.saveLastPosition(prev.topicId, prev.id)
+                }
             }
         }
     }
@@ -239,8 +323,10 @@ class LearningViewModel(application: Application) : AndroidViewModel(application
             speaker.stop()
             val next = words[currentIdx + 1]
             _activeWordId.value = next.id
-            viewModelScope.launch {
-                repository.saveLastPosition(next.topicId, next.id)
+            if (_activeTopicId.value != DAILY_TEN_TOPIC_ID) {
+                viewModelScope.launch {
+                    repository.saveLastPosition(next.topicId, next.id)
+                }
             }
         }
     }
@@ -265,6 +351,10 @@ class LearningViewModel(application: Application) : AndroidViewModel(application
         _wordFilter.value = filter
     }
 
+    fun setTopicFilter(topicId: String?) {
+        _selectedTopicFilter.value = topicId
+    }
+
     fun setSearchQuery(query: String) {
         _searchQuery.value = query
     }
@@ -272,8 +362,10 @@ class LearningViewModel(application: Application) : AndroidViewModel(application
     fun startQuiz(mode: QuizMode) {
         val all = uiState.value.allWords
         if (all.size < 3) return
-        val learnedFirst = all.filter { !it.isLearned }.shuffled() + all.filter { it.isLearned }.shuffled()
-        val chosen = learnedFirst.take(6)
+        val daily = uiState.value.dailyTenWords
+        val rest = all.filter { w -> daily.none { it.id == w.id } }
+        val pool = (daily.shuffled() + rest.filter { !it.isLearned }.shuffled() + rest.filter { it.isLearned }.shuffled())
+        val chosen = pool.take(6)
         val questions = chosen.map { target ->
             val distractors = all
                 .filter { it.id != target.id && it.persianMeaning != target.persianMeaning }

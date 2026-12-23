@@ -53,5 +53,10 @@
     <string name="settings_accent_label">لهجه صدای انگلیسی</string>
     <string name="settings_accent_us">آمریکایی</string>
     <string name="settings_accent_uk">بریتانیایی</string>
+    <string name="settings_accent_fallback">لهجه انتخابی روی گوشی نصب نیست؛ از صدای انگلیسی موجود استفاده می‌شود.</string>
     <string name="settings_sample_sentence">Hello, welcome! Nice to meet you.</string>
+    <string name="daily_ten_title">ده کلمه امروز</string>
+    <string name="daily_ten_subtitle">مرور آرام روزی ۱۰ کلمه برای یادگیری ماندگار</string>
+    <string name="daily_ten_start">شروع ۱۰ کلمه امروز</string>
+    <string name="filter_all_topics">همه موضوع‌ها</string>
 </resources>

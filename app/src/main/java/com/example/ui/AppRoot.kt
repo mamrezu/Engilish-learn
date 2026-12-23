@@ -140,7 +140,10 @@ fun AsanZabanApp(
                                     topics = state.topicsWithProgress,
                                     learnedWords = state.learnedWords,
                                     totalWords = state.totalWords,
+                                    dailyTenLearned = state.dailyTenLearnedCount,
+                                    dailyTenTotal = state.dailyTenWords.size,
                                     onContinueLearning = viewModel::continueLearning,
+                                    onOpenDailyTen = viewModel::openDailyTen,
                                     onOpenTopic = { topicId -> viewModel.openTopic(topicId) }
                                 )
 
@@ -162,10 +165,13 @@ fun AsanZabanApp(
 
                                 AppTab.MY_WORDS -> MyWordsScreen(
                                     words = state.filteredMyWords,
+                                    topics = state.topicsWithProgress.map { it.topic },
                                     filter = state.wordFilter,
+                                    selectedTopicId = state.selectedTopicFilter,
                                     searchQuery = state.searchQuery,
                                     activeUtteranceTag = state.activeUtteranceTag,
                                     onFilterChange = viewModel::setWordFilter,
+                                    onTopicFilterChange = viewModel::setTopicFilter,
                                     onSearchChange = viewModel::setSearchQuery,
                                     onPlayWord = { word ->
                                         viewModel.speakText(word.english, slow = false, tag = "list_${word.id}")
@@ -185,6 +191,7 @@ fun AsanZabanApp(
                     fontScale = state.prefs.fontScale,
                     accent = state.prefs.accent,
                     ttsStatus = state.ttsStatus,
+                    accentFallbackActive = state.accentFallbackActive,
                     onSelectFontScale = viewModel::setFontScale,
                     onSelectAccent = viewModel::setAccent,
                     onTestAudio = { viewModel.speakText(sample, slow = false, tag = "settings_test") },
