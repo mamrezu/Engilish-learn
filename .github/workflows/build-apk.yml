@@ -1,0 +1,66 @@
+name: Build Debug APK
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17 (Temurin) and Gradle cache
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      # Ensure the debug keystore expected by app/build.gradle.kts exists on CI runners.
+      # Decodes debug.keystore.base64 if present; otherwise generates a standard debug keystore.
+      - name: Prepare debug keystore
+        run: |
+          if [ ! -f debug.keystore ]; then
+            if [ -f debug.keystore.base64 ]; then
+              base64 -d debug.keystore.base64 > debug.keystore
+            else
+              keytool -genkeypair -v \
+                -keystore debug.keystore \
+                -storepass android \
+                -alias androiddebugkey \
+                -keypass android \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
+            fi
+          fi
+
+      # Note: If gradlew or gradle/wrapper/* files are missing in another repo,
+      # generate them locally with `gradle wrapper` (or copy them from Android Studio)
+      # and commit them to the repository before running this workflow.
+      - name: Verify Gradle wrapper files
+        run: |
+          if [ ! -f ./gradlew ] || [ ! -f ./gradle/wrapper/gradle-wrapper.jar ] || [ ! -f ./gradle/wrapper/gradle-wrapper.properties ]; then
+            echo "::error::Missing Gradle wrapper files (gradlew, gradle/wrapper/gradle-wrapper.jar, or gradle-wrapper.properties)."
+            echo "Run 'gradle wrapper' locally and commit the generated files to the repository."
+            exit 1
+          fi
+
+      - name: Make gradlew executable
+        run: chmod +x ./gradlew
+
+      - name: Build debug APK
+        run: ./gradlew assembleDebug --stacktrace
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: '**/*.apk'
+          if-no-files-found: error
