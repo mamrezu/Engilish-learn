@@ -1,0 +1,6 @@
+{
+  "name": "آسان زبان",
+  "description": "Simple large-button English learning app with Persian meanings, Persian pronunciation guides, and clear slow/normal audio for everyday use.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
