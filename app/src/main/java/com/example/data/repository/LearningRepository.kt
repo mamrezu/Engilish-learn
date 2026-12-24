@@ -26,26 +26,7 @@ class LearningRepository(
 
     suspend fun ensureSeeded() = withContext(Dispatchers.IO) {
         val bundledWords = SeedVocabulary.loadWordsFromAssets(context)
-        val existingCount = wordDao.countWords()
-        if (existingCount < bundledWords.size) {
-            wordDao.insertAll(bundledWords)
-            // Keep existing IDs' learned/favorite flags while updating topic assignment (e.g. home items 19..24)
-            if (existingCount > 0) {
-                bundledWords.filter { it.id <= 76 }.forEach { w ->
-                    wordDao.refreshWordContentKeepingProgress(
-                        id = w.id,
-                        topicId = w.topicId,
-                        english = w.english,
-                        simplePhonetic = w.simplePhonetic,
-                        persianPhonetic = w.persianPhonetic,
-                        persianMeaning = w.persianMeaning,
-                        exampleEnglish = w.exampleEnglish,
-                        examplePersian = w.examplePersian,
-                        orderIndex = w.orderIndex
-                    )
-                }
-            }
-        }
+        wordDao.seedOrUpgrade(bundledWords)
     }
 
     suspend fun setWordLearned(wordId: Int, learned: Boolean) {

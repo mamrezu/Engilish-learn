@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import com.example.data.model.WordEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -38,6 +39,29 @@ interface WordDao {
         examplePersian: String,
         orderIndex: Int
     )
+
+    @Transaction
+    suspend fun seedOrUpgrade(bundledWords: List<WordEntity>) {
+        val existingCount = countWords()
+        if (existingCount < bundledWords.size) {
+            insertAll(bundledWords)
+            if (existingCount > 0) {
+                bundledWords.filter { it.id <= 76 }.forEach { w ->
+                    refreshWordContentKeepingProgress(
+                        id = w.id,
+                        topicId = w.topicId,
+                        english = w.english,
+                        simplePhonetic = w.simplePhonetic,
+                        persianPhonetic = w.persianPhonetic,
+                        persianMeaning = w.persianMeaning,
+                        exampleEnglish = w.exampleEnglish,
+                        examplePersian = w.examplePersian,
+                        orderIndex = w.orderIndex
+                    )
+                }
+            }
+        }
+    }
 
     @Query("UPDATE words SET isLearned = :isLearned WHERE id = :wordId")
     suspend fun updateLearned(wordId: Int, isLearned: Boolean)
